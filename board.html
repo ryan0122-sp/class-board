@@ -6,15 +6,14 @@
   <title>수업 참여 보드 (발표 화면)</title>
   <link rel="stylesheet" href="/assets/app.css">
   <style>
-    body { background: #f3f1ea; }
-    .stage { min-height: 100vh; padding: 28px 36px; display: flex; flex-direction: column; gap: 20px; }
+    .stage { min-height: 100vh; padding: 40px 56px; display: flex; flex-direction: column; gap: 20px; }
     .head { display: flex; gap: 24px; align-items: flex-start; }
-    .head .prompt { font-size: 38px; flex: 1; }
+    .head .headline { text-align: left; max-width: none; font-size: clamp(36px, 4.6vw, 64px); }
     .side { text-align: center; }
-    .qr { background: #fff; border-radius: 12px; padding: 10px; border: 1px solid var(--line); display: inline-block; line-height: 0; }
+    .qr { background: #fff; border-radius: 18px; padding: 12px; box-shadow: var(--shadow); display: inline-block; line-height: 0; }
     .qr svg { width: 140px; height: 140px; }
     .idle .qr svg { width: 300px; height: 300px; }
-    .side .stat { font-size: 34px; font-weight: 800; margin-top: 8px; }
+    .side .stat { font-size: 44px; font-weight: 700; letter-spacing: -0.03em; margin-top: 10px; line-height: 1; }
     .url { font-size: 13px; color: var(--muted); margin-top: 6px; word-break: break-all; }
     .wall { columns: 300px; }
     .wall-cols { grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
@@ -55,19 +54,19 @@
     const st = document.getElementById('stage');
     if (v.none) {
       shownSid = null;
-      st.innerHTML = '<div class="idle">' + qrSvg() + '<div class="prompt" style="font-size:32px">QR을 찍고 들어와 기다려 주세요</div>'
+      st.innerHTML = '<div class="idle">' + qrSvg() + '<h1 class="headline">QR을 찍고 들어와 주세요</h1>'
         + '<div class="url">' + esc(STUDENT_URL) + '</div><div class="muted">곧 활동이 시작돼요.</div></div>';
       return;
     }
     if (shownSid !== v.sid) {
       shownSid = v.sid;
-      st.innerHTML = '<div class="head"><div class="grow"><span class="tag" id="mode"></span>'
-        + '<div class="prompt" id="prompt" style="margin-top:8px"></div></div>'
+      st.innerHTML = '<div class="head"><div class="grow"><div class="eyebrow" id="mode"></div>'
+        + '<h1 class="headline" id="prompt"></h1></div>'
         + '<div class="side">' + qrSvg() + '<div class="stat" id="count"></div><div class="muted">참여 중</div></div></div>'
         + '<div id="results"></div>';
     }
     document.getElementById('mode').textContent = MODE_NAME[v.mode] + (v.open ? '' : ' (마감)');
-    document.getElementById('mode').className = 'tag' + (v.open ? '' : ' off');
+    document.getElementById('mode').className = 'eyebrow' + (v.open ? '' : ' off');
     document.getElementById('prompt').textContent = v.prompt;
     document.getElementById('count').textContent = v.participants + '명';
     // 발표 화면에서는 교사 계정으로 열어도 공개 전 결과는 가림

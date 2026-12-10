@@ -144,8 +144,27 @@ async function requirePin() {
     return { apply: apply, refresh: function () { last = ''; load(); } };
   }
 
+  /* 스크롤 연출: 처음 보는 카드만 아래에서 떠오르게, 이미 본 카드는 그대로 */
+  const SEEN = new Set();
+  let revealer = null;
+  function reveal(root) {
+    const els = root.querySelectorAll('.rv');
+    if (!('IntersectionObserver' in window)) { els.forEach(function (e) { e.classList.add('in'); }); return; }
+    revealer = revealer || new IntersectionObserver(function (entries) {
+      entries.forEach(function (e) {
+        if (!e.isIntersecting) return;
+        e.target.classList.add('in');
+        SEEN.add(e.target.dataset.key);
+        revealer.unobserve(e.target);
+      });
+    }, { threshold: 0.1, rootMargin: '0px 0px -30px 0px' });
+    els.forEach(function (el) {
+      if (SEEN.has(el.dataset.key)) el.classList.add('in'); else revealer.observe(el);
+    });
+  }
+
   const MODE_NAME = { wall: '담벼락', wordcloud: '워드클라우드', poll: '투표', qna: '질문 받기' };
-  const PALETTE = ['#2f6f5e', '#c0622f', '#3b5ba5', '#8a4f9e', '#b3862a', '#2a8a9a', '#a33d55', '#556b2f'];
+  const PALETTE = ['#0071e3', '#1d1d1f', '#bf4800', '#6e6e73', '#8944ab', '#008009', '#d70015', '#0071a4'];
 
   function timeAgo(ts) {
     const s = Math.max(0, Math.round((Date.now() - ts) / 1000));
@@ -165,7 +184,7 @@ async function requirePin() {
       if (it.name) foot += '<span class="who">' + esc(it.name) + '</span>';
       if (ctx.role === 'student' && it.mine) foot += '<span class="small">내 글</span><button class="btn ghost small danger" data-del="' + it.id + '">지우기</button>';
       if (ctx.role === 'teacher') foot += '<button class="btn ghost small danger" data-rm="' + it.id + '">삭제</button>';
-      return '<div class="card' + (it.mine ? ' mine' : '') + '"><div class="text"' + (ctx.big ? ' style="font-size:20px"' : '') + '>'
+      return '<div class="card rv' + (it.mine ? ' mine' : '') + '" data-key="' + it.id + '"><div class="text"' + (ctx.big ? ' style="font-size:20px"' : '') + '>'
         + esc(it.text) + '</div><div class="foot">' + foot + '</div></div>';
     };
     if (v.columns && v.columns.length) {
@@ -177,6 +196,7 @@ async function requirePin() {
       el.innerHTML = '<div class="wall">' + items.map(card).join('') + '</div>';
     }
     bindItemActions(el, ctx);
+    reveal(el);
   }
 
   /* ── 질문 받기 ── */
@@ -193,12 +213,13 @@ async function requirePin() {
       if (ctx.role === 'student' && it.mine) extra += '<span class="small muted">내 질문</span> <button class="btn ghost small danger" data-del="' + it.id + '">지우기</button>';
       if (ctx.role === 'teacher') extra += '<button class="btn small" data-done="' + it.id + '">' + (it.done ? '되돌리기' : '답변 완료') + '</button> '
         + '<button class="btn ghost small danger" data-rm="' + it.id + '">삭제</button>';
-      return '<div class="q' + (it.done ? ' done' : '') + '"><button class="vote' + (it.liked ? ' on' : '') + '" '
+      return '<div class="q rv' + (it.done ? ' done' : '') + '" data-key="' + it.id + '"><button class="vote' + (it.liked ? ' on' : '') + '" '
         + (canLike ? 'data-like="' + it.id + '"' : 'disabled') + '>▲<br>' + it.likes + '</button>'
         + '<div class="body"><div class="text" style="white-space:pre-wrap;word-break:break-word;' + (ctx.big ? 'font-size:22px;' : '') + '">' + esc(it.text) + '</div>'
         + '<div class="row small" style="margin-top:6px">' + extra + '</div></div></div>';
     }).join('') + '</div>';
     bindItemActions(el, ctx);
+    reveal(el);
   }
 
   function bindItemActions(el, ctx) {
@@ -225,8 +246,9 @@ async function requirePin() {
       const size = Math.round(lo + (hi - lo) * r);
       const color = PALETTE[hash(w.text) % PALETTE.length];
       const title = w.count + '명' + (w.names ? ': ' + w.names.join(', ') : '');
-      return '<span style="font-size:' + size + 'px;color:' + color + '" title="' + esc(title) + '">' + esc(w.text) + '</span>';
+      return '<span class="rv" data-key="w:' + esc(w.text) + '" style="font-size:' + size + 'px;color:' + color + '" title="' + esc(title) + '">' + esc(w.text) + '</span>';
     }).join('') + '</div>';
+    reveal(el);
   }
 
   function hash(s) { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0; return h; }
@@ -239,7 +261,7 @@ async function requirePin() {
       const pct = n != null && total ? Math.round(n * 100 / total) : 0;
       const tagName = ctx.role === 'student' ? 'button' : 'div';
       const names = v.names && v.names[i] && v.names[i].length ? '<div class="names">' + esc(v.names[i].join(', ')) + '</div>' : '';
-      return '<' + tagName + ' class="opt' + (v.myVote === i ? ' mine' : '') + '" data-opt="' + i + '"' + (ctx.big ? ' style="font-size:24px;padding:20px 22px"' : '') + '>'
+      return '<' + tagName + ' class="opt rv' + (v.myVote === i ? ' mine' : '') + '" data-key="' + v.sid + ':' + i + '" data-opt="' + i + '"' + (ctx.big ? ' style="font-size:24px;padding:20px 22px"' : '') + '>'
         + (n != null ? '<div class="bar" style="width:' + pct + '%"></div>' : '')
         + '<div class="lbl"><span>' + (i + 1) + '. ' + esc(o) + (v.myVote === i ? ' <span class="tag">내 선택</span>' : '') + '</span>'
         + (n != null ? '<b>' + pct + '% <span class="small muted">(' + n + ')</span></b>' : '') + '</div>' + names + '</' + tagName + '>';
@@ -248,6 +270,7 @@ async function requirePin() {
     if (ctx.role === 'student') {
       el.querySelectorAll('[data-opt]').forEach(function (b) { b.onclick = function () { ctx.onVote(Number(b.dataset.opt)); }; });
     }
+    reveal(el);
   }
 
   function renderResults(el, v, ctx) {

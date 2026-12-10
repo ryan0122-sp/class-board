@@ -41,6 +41,8 @@ const srv = http.createServer((req, res) => {
   });
   console.log('teacher calls', JSON.stringify(await t.evaluate(() => __calls.map(c => c[0] + ':' + JSON.stringify(c[1])).slice(0, 5))));
   await shot('/board?stub=student&mode=poll', 'board-poll.png', 1366, 768);
+  await shot('/board?stub=student&mode=wall', 'board-wall.png', 1366, 768);
+  await shot('/?stub=student&mode=poll', 'student-poll.png', 420, 860, async p => { await p.fill('#meNum', '3'); await p.fill('#meName', '홍길동'); await p.click('#meForm button'); await p.waitForTimeout(1200); });
   console.log('errors', errs);
   await b.close(); srv.close();
 })();

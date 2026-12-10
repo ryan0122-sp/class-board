@@ -12,31 +12,28 @@
     h2 { font-size: 16px; margin: 0 0 12px; }
     label.lab { display: block; font-size: 13px; color: var(--muted); margin: 12px 0 4px; }
     .modes { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-    .modes label { border: 1px solid var(--line); border-radius: 10px; padding: 10px; cursor: pointer; font-size: 14px; }
+    .modes label { border: 1px solid var(--line); border-radius: 14px; padding: 12px; cursor: pointer; font-size: 15px; font-weight: 600; background: #fff; transition: border-color .2s, background .2s; }
     .modes input { display: none; }
     .modes label:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 700; }
     .modes small { display: block; font-weight: 400; color: var(--muted); font-size: 12px; margin-top: 2px; }
-    .switch { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px dashed var(--line); }
+    .switch { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid #ededf0; }
     .switch:last-child { border-bottom: none; }
     .switch input { width: 18px; height: 18px; accent-color: var(--accent); }
-    .stat { font-size: 28px; font-weight: 800; }
+    .stat { font-size: 40px; font-weight: 700; letter-spacing: -0.03em; line-height: 1; }
+    .layout { margin-top: 28px; }
+    h2 { font-size: 21px !important; letter-spacing: -0.02em; }
     .extra { display: none; }
     a.btn { text-decoration: none; color: inherit; }
   </style>
 </head>
 <body>
+  <header class="topbar"><div class="inner">
+    <span class="brand">수업 참여 보드 <span class="muted" style="font-weight:400">교사용</span></span><span class="grow"></span>
+    <span class="acct"><button type="button" id="changePin">비밀번호 바꾸기</button> <button type="button" id="lock">잠그기</button></span>
+    <button class="btn" id="copyLink">학생 링크 복사</button>
+    <a class="btn primary" href="/board" target="_blank">발표 화면 열기</a>
+  </div></header>
   <div class="wrap">
-    <div class="row" style="justify-content:space-between;margin-bottom:12px">
-      <div>
-        <h1 style="font-size:20px;margin:0">수업 참여 보드 <span class="small muted">교사용</span></h1>
-        <div class="acct"><button type="button" id="changePin">비밀번호 바꾸기</button> <button type="button" id="lock">잠그기</button></div>
-      </div>
-      <div class="row small">
-        <button class="btn" id="copyLink">학생 링크 복사</button>
-        <a class="btn" href="/board" target="_blank">발표 화면 열기</a>
-      </div>
-    </div>
-
     <div class="layout">
       <div>
         <div class="panel">
@@ -164,8 +161,8 @@
     const canReveal = v.mode === 'poll' || v.mode === 'wordcloud';
     cur.innerHTML =
       '<div class="row" style="justify-content:space-between">'
-      + '<div><span class="tag">' + MODE_NAME[v.mode] + '</span> <b>' + esc(v.title || '') + '</b>'
-      + '<div class="prompt" style="font-size:18px;margin-top:6px">' + esc(v.prompt) + '</div></div>'
+      + '<div><div class="eyebrow" style="font-size:15px">' + MODE_NAME[v.mode] + (v.title ? '<span class="muted" style="font-weight:500"> ' + esc(v.title) + '</span>' : '') + '</div>'
+      + '<div class="prompt">' + esc(v.prompt) + '</div></div>'
       + '<div style="text-align:right"><div class="stat">' + v.participants + '<span class="small muted"> 명 참여</span></div>'
       + '<div class="small muted">' + (v.mode === 'poll' ? '투표 ' : '응답 ') + (v.total || 0) + '개</div></div></div>'
       + '<div style="margin-top:12px">'
