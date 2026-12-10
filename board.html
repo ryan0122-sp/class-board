@@ -49,10 +49,7 @@
     if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen();
   };
 
-  requireLogin().then(function (me) {
-    if (!me) return;
-    Live(function () { return rpc('board_get_view', { p_names: false }); }, render);
-  });
+  Live(function () { return rpc('board_get_view', {}); }, render);
 
   function render(v) {
     const st = document.getElementById('stage');

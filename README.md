@@ -11,7 +11,10 @@
 - Vercel: 정적 화면 (`index.html`, `teacher.html`, `board.html`, `assets/`)
 - Supabase: 데이터베이스, 구글 로그인, 실시간 갱신 (`supabase/schema.sql`)
 
+## 로그인 방식
+- 학생: 처음 들어올 때 반, 번호, 이름을 입력 (기기에 기억, "바꾸기"로 수정)
+- 교사: 교사 비밀번호 (교사 화면의 "비밀번호 바꾸기"로 변경)
+
 ## 관리
-- 교사 추가: Supabase SQL 편집기에서 `insert into board_teachers (email) values ('계정@sp.cnehs.kr');`
-- 금칙어 추가: `insert into board_banned (word) values ('단어');`
-- 기록: 교사 화면의 "엑셀 파일 받기"
+- 금칙어 추가: Supabase SQL 편집기에서 `insert into board_banned (word) values ('단어');`
+- 기록: 교사 화면의 "엑셀 파일 받기" (기기 열에 같은 값이 여러 이름으로 나오면 한 기기에서 이름을 바꿔 쓴 것)

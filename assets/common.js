@@ -1,10 +1,9 @@
-/* 수업 참여 보드 공통 코드: Supabase 연결, 로그인, 실시간 갱신, 결과 그리기 */
+/* 수업 참여 보드 공통 코드: Supabase 연결, 학생 정보, 교사 비밀번호, 실시간 갱신, 결과 그리기 */
 const SUPABASE_URL = 'https://xssabzyxyezbgrcvqjjm.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_DT_FauBa6la7S6RelHfuuA_dGoWuMeE';
-const SCHOOL_DOMAIN = 'sp.cnehs.kr';
 
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
-  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'pkce' }
+  auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
 });
 
 async function rpc(fn, args) {
@@ -13,47 +12,87 @@ async function rpc(fn, args) {
   return data;
 }
 
-/* 로그인 확인. 학교 계정이 아니면 로그인 화면을 보여 줌 */
-async function requireLogin(opts) {
-  opts = opts || {};
-  const { data } = await sb.auth.getSession();
-  if (!data.session) return showGate();
-  let me;
-  try { me = await rpc('board_me'); } catch (e) { return showGate(e.message); }
-  if (!me.member) return showGate('학교 계정(@' + SCHOOL_DOMAIN + ')으로 로그인해 주세요. 지금 계정: ' + me.email, true);
-  if (opts.teacher && !me.teacher) return showGate('교사로 등록된 계정만 들어올 수 있어요. 지금 계정: ' + me.email, true);
-  document.querySelectorAll('[data-account]').forEach(function (el) {
-    el.innerHTML = esc(me.email) + ' <button type="button">로그아웃</button>';
-    el.querySelector('button').onclick = logout;
-  });
-  return me;
+/* 이 기기에만 저장되는 값 */
+function store(key, value) {
+  try {
+    if (value === undefined) return JSON.parse(localStorage.getItem(key));
+    if (value === null) localStorage.removeItem(key); else localStorage.setItem(key, JSON.stringify(value));
+  } catch (e) { return null; }
 }
 
-function showGate(msg, signedIn) {
-  document.body.innerHTML = '<div class="gate"><div class="panel">'
-    + '<h1>수업 참여 보드</h1>'
-    + '<p class="muted small">학교 구글 계정(@' + SCHOOL_DOMAIN + ')으로 로그인해 주세요.</p>'
-    + (msg ? '<p class="small" style="color:var(--warn)">' + esc(msg) + '</p>' : '')
-    + '<button class="gbtn" id="login"><svg width="18" height="18" viewBox="0 0 48 48"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>'
-    + (signedIn ? '다른 계정으로 로그인' : '구글 계정으로 로그인') + '</button>'
-    + '</div></div>';
-  document.getElementById('login').onclick = async function () {
-    if (signedIn) await sb.auth.signOut();
-    const { error } = await sb.auth.signInWithOAuth({
-      provider: 'google',
-      options: {
-        redirectTo: location.origin + location.pathname,
-        queryParams: { hd: SCHOOL_DOMAIN, prompt: 'select_account' }
-      }
+/* 기기마다 하나씩 만드는 ID: 내 글 표시, 1인당 글 수 제한에 씀 */
+function deviceId() {
+  let d = store('cb_device');
+  if (!d) {
+    d = (crypto.randomUUID && crypto.randomUUID()) || 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function (c) {
+      const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16);
     });
-    if (error) toast(error.message);
-  };
-  return null;
+    store('cb_device', d);
+  }
+  return d;
 }
 
-async function logout() {
-  await sb.auth.signOut();
-  location.reload();
+/* 학생 정보(반, 번호, 이름) 입력 */
+function askMe(current) {
+  return new Promise(function (resolve) {
+    const box = document.createElement('div');
+    box.className = 'gate overlay';
+    let opts = '';
+    for (let i = 1; i <= 15; i++) opts += '<option value="' + i + '"' + (current && current.cls === i ? ' selected' : '') + '>' + i + '반</option>';
+    box.innerHTML = '<form class="panel" id="meForm">'
+      + '<h1>수업 참여 보드</h1>'
+      + '<p class="muted small">반, 번호, 이름을 정확히 입력해 주세요.<br>화면에는 익명으로 보이고, 이름은 선생님 기록에만 남아요.</p>'
+      + '<div class="row" style="justify-content:center">'
+      + '<select id="meCls" class="field" style="width:auto">' + opts + '</select>'
+      + '<input id="meNum" class="field" type="number" min="1" max="50" inputmode="numeric" placeholder="번호" style="width:90px" value="' + (current ? current.num : '') + '">'
+      + '</div>'
+      + '<input id="meName" class="field" maxlength="10" placeholder="이름" style="margin-top:8px" value="' + (current ? esc(current.name) : '') + '">'
+      + '<button class="btn primary" style="width:100%;margin-top:12px">들어가기</button>'
+      + '</form>';
+    document.body.appendChild(box);
+    box.querySelector('form').onsubmit = function (e) {
+      e.preventDefault();
+      const me = {
+        cls: Number(document.getElementById('meCls').value),
+        num: Number(document.getElementById('meNum').value),
+        name: document.getElementById('meName').value.trim()
+      };
+      if (!(me.num >= 1 && me.num <= 50)) { toast('번호를 확인해 주세요.'); return; }
+      if (me.name.length < 2) { toast('이름을 입력해 주세요.'); return; }
+      store('cb_me', me);
+      box.remove();
+      resolve(me);
+    };
+  });
+}
+
+function meLabel(me) { return me.cls + '반 ' + me.num + '번 ' + me.name; }
+
+/* 교사 비밀번호: 한 번 맞히면 이 기기에 기억 */
+async function requirePin() {
+  const saved = store('cb_pin');
+  if (saved) {
+    try { if (await rpc('board_check_pin', { p_pin: saved })) return saved; } catch (e) { toast(e); }
+    store('cb_pin', null);
+  }
+  return new Promise(function (resolve) {
+    const box = document.createElement('div');
+    box.className = 'gate overlay';
+    box.innerHTML = '<form class="panel">'
+      + '<h1>교사 화면</h1><p class="muted small">교사 비밀번호를 입력해 주세요.</p>'
+      + '<input id="pin" class="field" type="password" autocomplete="current-password" placeholder="비밀번호">'
+      + '<button class="btn primary" style="width:100%;margin-top:12px">들어가기</button></form>';
+    document.body.appendChild(box);
+    box.querySelector('form').onsubmit = async function (e) {
+      e.preventDefault();
+      const pin = document.getElementById('pin').value;
+      try {
+        if (await rpc('board_check_pin', { p_pin: pin })) { store('cb_pin', pin); box.remove(); resolve(pin); }
+        else toast('비밀번호가 맞지 않아요.');
+      } catch (err) { toast(err); }
+    };
+    document.getElementById('pin').focus();
+  });
 }
 
   function esc(s) {

@@ -17,7 +17,7 @@
   <div class="wrap">
     <div class="top">
       <div><span id="modeTag" class="tag">대기 중</span> <b id="title"></b></div>
-      <div class="me"><span id="me"></span> <span class="acct" data-account></span></div>
+      <div class="me"><span id="me"></span> <span class="acct"><button type="button" id="changeMe">바꾸기</button></span></div>
       <div class="small muted">화면에는 익명으로 보이고, 이름은 선생님 기록에만 남아요.</div>
     </div>
     <div class="panel"><div id="prompt" class="prompt">불러오는 중...</div></div>
@@ -28,13 +28,22 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="/assets/common.js"></script>
 <script>
-  let view = null, busy = false, draftKey = '', live = null;
+  let view = null, busy = false, draftKey = '', live = null, me = null;
+  const DEVICE = deviceId();
 
-  requireLogin().then(function (me) {
-    if (!me) return;
-    document.getElementById('me').textContent = me.label;
-    live = Live(function () { return rpc('board_get_view', { p_names: false }); }, render);
-  });
+  (async function () {
+    me = store('cb_me') || await askMe();
+    showMe();
+    live = Live(function () { return rpc('board_get_view', { p_device: DEVICE }); }, render);
+  })();
+
+  function showMe() { document.getElementById('me').textContent = meLabel(me); }
+  document.getElementById('changeMe').onclick = async function () { me = await askMe(me); showMe(); };
+
+  /* 서버에 보낼 학생 정보 */
+  function who(extra) {
+    return Object.assign({ p_sid: view.sid, p_device: DEVICE, p_cls: me.cls, p_num: me.num, p_name: me.name }, extra);
+  }
 
   function render(v) {
     if (v.none) {
@@ -117,16 +126,16 @@
     btn.disabled = true;
     run(async function () {
       try {
-        const r = await rpc('board_submit', { p_sid: view.sid, p_text: text, p_col: col });
+        const r = await rpc('board_submit', who({ p_text: text, p_col: col }));
         input.value = '';
         draftKey = '';
         return r;
       } finally { btn.disabled = false; }
     });
   }
-  function like(id) { run(function () { return rpc('board_like', { p_sid: view.sid, p_item: id }); }); }
-  function del(id) { run(function () { return rpc('board_delete_mine', { p_sid: view.sid, p_item: id }); }); }
-  function vote(i) { run(function () { return rpc('board_vote', { p_sid: view.sid, p_choice: i }); }); }
+  function like(id) { run(function () { return rpc('board_like', who({ p_item: id })); }); }
+  function del(id) { run(function () { return rpc('board_delete_mine', who({ p_item: id })); }); }
+  function vote(i) { run(function () { return rpc('board_vote', who({ p_choice: i })); }); }
 </script>
 </body>
 </html>

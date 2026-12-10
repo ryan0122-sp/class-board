@@ -27,15 +27,20 @@ const srv = http.createServer((req, res) => {
     return p;
   };
   fs.mkdirSync('test/shots', { recursive: true });
-  await shot('/teacher?stub=teacher', 'teacher.png');
+  await shot('/?stub=student', 'student-ask.png', 420, 760);
   const st = await shot('/?stub=student', 'student.png', 420, 860, async p => {
+    await p.fill('#meNum', '15'); await p.fill('#meName', '김하늘'); await p.click('#meForm button');
+    await p.waitForTimeout(800);
     await p.fill('#text', '테스트 글'); await p.click('#send'); await p.waitForTimeout(300);
   });
-  console.log('student calls', JSON.stringify(await st.evaluate(() => __calls.filter(c => c[0] === 'board_submit'))));
-  await shot('/board?stub=teacher&mode=poll', 'board-poll.png', 1366, 768);
-  const g = await shot('/?stub=none', 'gate.png', 420, 700, async p => { await p.click('#login'); });
-  console.log('oauth', JSON.stringify(await g.evaluate(() => __calls.filter(c => c[0] === 'oauth'))));
-  await shot('/teacher?stub=student', 'teacher-denied.png', 420, 700);
+  console.log('student calls', JSON.stringify(await st.evaluate(() => __calls.filter(c => c[0] === 'board_submit' || c[0] === 'board_get_view').slice(0, 2))));
+  await shot('/teacher?stub=teacher', 'teacher-pin.png', 1000, 600);
+  const t = await shot('/teacher?stub=teacher', 'teacher.png', 1280, 800, async p => {
+    await p.fill('#pin', 'wrong'); await p.click('form button'); await p.waitForTimeout(300);
+    await p.fill('#pin', 'goodpin'); await p.click('form button'); await p.waitForTimeout(800);
+  });
+  console.log('teacher calls', JSON.stringify(await t.evaluate(() => __calls.map(c => c[0] + ':' + JSON.stringify(c[1])).slice(0, 5))));
+  await shot('/board?stub=student&mode=poll', 'board-poll.png', 1366, 768);
   console.log('errors', errs);
   await b.close(); srv.close();
 })();

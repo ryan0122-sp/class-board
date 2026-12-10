@@ -29,7 +29,7 @@
     <div class="row" style="justify-content:space-between;margin-bottom:12px">
       <div>
         <h1 style="font-size:20px;margin:0">수업 참여 보드 <span class="small muted">교사용</span></h1>
-        <div class="acct" data-account></div>
+        <div class="acct"><button type="button" id="changePin">비밀번호 바꾸기</button> <button type="button" id="lock">잠그기</button></div>
       </div>
       <div class="row small">
         <button class="btn" id="copyLink">학생 링크 복사</button>
@@ -92,13 +92,24 @@
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="/assets/common.js"></script>
 <script>
-  let view = null, showNames = false, live = null;
+  let view = null, showNames = false, live = null, PIN = null;
   const STUDENT_URL = location.origin + '/';
 
-  requireLogin({ teacher: true }).then(function (me) {
-    if (!me) return;
-    live = Live(function () { return rpc('board_get_view', { p_names: showNames }); }, render);
+  requirePin().then(function (pin) {
+    PIN = pin;
+    live = Live(function () { return rpc('board_get_view', { p_pin: PIN, p_names: showNames }); }, render);
   });
+
+  document.getElementById('lock').onclick = function () { store('cb_pin', null); location.reload(); };
+  document.getElementById('changePin').onclick = async function () {
+    const next = prompt('새 비밀번호 (6자 이상)');
+    if (!next) return;
+    try {
+      await rpc('board_change_pin', { p_pin: PIN, p_new: next });
+      PIN = next; store('cb_pin', next);
+      toast('비밀번호를 바꿨어요.');
+    } catch (e) { toast(e); }
+  };
 
   document.getElementById('copyLink').onclick = function () {
     navigator.clipboard.writeText(STUDENT_URL).then(function () { toast('학생 링크를 복사했어요.'); }, function () { prompt('학생 링크', STUDENT_URL); });
@@ -126,6 +137,7 @@
     btn.disabled = true;
     act(function () {
       return rpc('board_start', {
+        p_pin: PIN,
         p_mode: document.querySelector('input[name=mode]:checked').value,
         p_title: document.getElementById('title').value,
         p_prompt: document.getElementById('prompt').value,
@@ -164,20 +176,20 @@
       + '<div class="row" style="margin-top:12px"><button class="btn" id="clear">보드 비우기</button><button class="btn danger" id="end">활동 끝내기</button></div>';
 
     cur.querySelectorAll('[data-flag]').forEach(function (c) {
-      c.onchange = function () { act(function () { return rpc('board_set_flag', { p_name: c.dataset.flag, p_value: c.checked }); }); };
+      c.onchange = function () { act(function () { return rpc('board_set_flag', { p_pin: PIN, p_name: c.dataset.flag, p_value: c.checked }); }); };
     });
     document.getElementById('names').onchange = function () { showNames = this.checked; live.refresh(); };
     document.getElementById('clear').onclick = function () {
-      if (confirm('같은 질문으로 보드만 비울까요? (기록은 남아요)')) act(function () { return rpc('board_clear'); });
+      if (confirm('같은 질문으로 보드만 비울까요? (기록은 남아요)')) act(function () { return rpc('board_clear', { p_pin: PIN }); });
     };
     document.getElementById('end').onclick = function () {
-      if (confirm('활동을 끝낼까요? 화면의 글이 모두 사라져요. (기록은 남아요)')) act(function () { return rpc('board_end'); });
+      if (confirm('활동을 끝낼까요? 화면의 글이 모두 사라져요. (기록은 남아요)')) act(function () { return rpc('board_end', { p_pin: PIN }); });
     };
 
     renderResults(res, v, {
       role: 'teacher',
-      onRemove: function (id) { act(function () { return rpc('board_remove', { p_item: id }); }); },
-      onDone: function (id) { act(function () { return rpc('board_toggle_done', { p_item: id }); }); }
+      onRemove: function (id) { act(function () { return rpc('board_remove', { p_pin: PIN, p_item: id }); }); },
+      onDone: function (id) { act(function () { return rpc('board_toggle_done', { p_pin: PIN, p_item: id }); }); }
     });
   }
 
@@ -200,21 +212,14 @@
     try {
       const start = new Date(from + 'T00:00:00').toISOString();
       const end = new Date(new Date(to + 'T00:00:00').getTime() + 86400000).toISOString();
-      const rows = [];
-      for (let offset = 0; ; offset += 1000) {
-        const { data, error } = await sb.from('board_logs').select('*')
-          .gte('at', start).lt('at', end).order('id').range(offset, offset + 999);
-        if (error) throw new Error(error.message);
-        rows.push.apply(rows, data);
-        if (data.length < 1000) break;
-      }
+      const rows = await rpc('board_export_logs', { p_pin: PIN, p_from: start, p_to: end });
       if (!rows.length) { toast('그 기간에는 기록이 없어요.'); return; }
-      const sheet = [['시각', '수업명', '활동', '질문', '반', '번호', '이름', '이메일', '유형', '내용']].concat(rows.map(function (r) {
+      const sheet = [['시각', '수업명', '활동', '질문', '반', '번호', '이름', '기기', '유형', '내용']].concat(rows.map(function (r) {
         return [new Date(r.at).toLocaleString('ko-KR', { hour12: false }), r.title, r.mode, r.prompt,
-          r.cls ? Number(r.cls) : '', r.num ? Number(r.num) : '', r.name, r.email, r.kind, r.content];
+          r.cls ? Number(r.cls) : '', r.num ? Number(r.num) : '', r.name, r.device || '', r.kind, r.content];
       }));
       const ws = XLSX.utils.aoa_to_sheet(sheet);
-      ws['!cols'] = [18, 12, 10, 30, 5, 5, 10, 28, 8, 50].map(function (w) { return { wch: w }; });
+      ws['!cols'] = [18, 12, 10, 30, 5, 5, 10, 10, 8, 50].map(function (w) { return { wch: w }; });
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, ws, '기록');
       XLSX.writeFile(wb, '수업참여기록_' + from + (to !== from ? '_' + to : '') + '.xlsx');

@@ -19,6 +19,7 @@
       },
       rpc: async (fn, args) => {
         window.__calls.push([fn, args]);
+        if (fn === 'board_check_pin') return { data: args.p_pin === 'goodpin' };
         if (fn === 'board_me') return { data: { label: '3반 15번 김하늘', email: role === 'outsider' ? 'x@gmail.com' : 'u@sp.cnehs.kr', member: role !== 'outsider', teacher: role === 'teacher' } };
         if (fn === 'board_get_view') return { data: views[mode] };
         return { data: views[mode] };

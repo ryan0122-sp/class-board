@@ -70,6 +70,8 @@
   .q .body { flex: 1; }
 
   /* 로그인 */
+  .gate.overlay { position: fixed; inset: 0; background: var(--bg); z-index: 50; min-height: 0; }
+  .gate form { width: 100%; }
   .gate { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px; }
   .gate .panel { max-width: 380px; text-align: center; }
   .gate h1 { font-size: 20px; margin: 0 0 8px; }
