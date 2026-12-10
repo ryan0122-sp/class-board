@@ -1,0 +1,675 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>수업 참여 보드 체험판</title>
+<meta name="claude:search" content="교실용 실시간 참여 보드의 체험판입니다. 학생 화면, 교사 화면, 발표 화면을 위쪽 버튼으로 바꿔 보며 담벼락, 워드클라우드, 투표, 질문 받기를 직접 해 볼 수 있습니다. 가상 학생이 실시간으로 글을 올리는 모습도 볼 수 있습니다. 패들렛, 멘티미터와 비슷한 수업 도구입니다.">
+<style>
+/* VOICE: 차분하고 정돈된 제품 소개 느낌
+   IDEA: 교실 TV와 학생 휴대폰을 한 화면에서 오가는 제품 체험
+   PICTURE: 실제로 동작하는 보드 자체
+   COLOUR and TYPE: 밝은 회색 바탕, 흰 카드, 파란 강조색, 시스템 고딕
+   LAYOUT: 반투명 상단 바와 화면 전환 버튼, 아래에 선택한 화면 */
+:root{color-scheme:light}
+/* 수업 참여 보드: 넓은 여백, 큰 제목, 차분한 회색 바탕, 파란 강조색 */
+:root {
+  --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73; --line: #d2d2d7;
+  --accent: #0071e3; --accent-ink: #0066cc; --accent-soft: #e8f1fc; --warn: #e30000; --heart: #ff375f;
+  --radius: 22px;
+  --shadow: 0 2px 12px rgba(0, 0, 0, .06);
+  --shadow-hover: 0 8px 28px rgba(0, 0, 0, .10);
+  --ease: cubic-bezier(.28, .11, .32, 1);
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--bg); color: var(--ink);
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Apple SD Gothic Neo', 'Pretendard', 'Malgun Gothic', 'Noto Sans KR', sans-serif;
+  font-size: 17px; line-height: 1.47; letter-spacing: -0.01em;
+  -webkit-font-smoothing: antialiased; }
+button { font: inherit; cursor: pointer; }
+input, textarea, select { font: inherit; color: inherit; }
+.wrap { max-width: 1024px; margin: 0 auto; padding: 0 22px 64px; }
+.muted { color: var(--muted); }
+.small { font-size: 14px; }
+.row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.grow { flex: 1; }
+
+/* 상단 바: 반투명 유리 느낌, 스크롤해도 따라옴 */
+.topbar { position: sticky; top: 0; z-index: 20; background: rgba(245, 245, 247, .72);
+  -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px);
+  border-bottom: 1px solid rgba(0, 0, 0, .06); }
+.topbar .inner { max-width: 1024px; margin: 0 auto; padding: 10px 22px; display: flex; align-items: center; gap: 12px; min-height: 48px; }
+.brand { font-weight: 600; font-size: 15px; letter-spacing: -0.01em; }
+
+/* 제목 영역 */
+.hero { text-align: center; padding: 56px 0 36px; }
+.eyebrow { color: var(--accent); font-size: 17px; font-weight: 600; margin-bottom: 6px; }
+.eyebrow.off { color: var(--warn); }
+.headline { font-size: clamp(30px, 6vw, 56px); font-weight: 700; line-height: 1.08; letter-spacing: -0.03em;
+  margin: 0 auto; max-width: 900px; white-space: pre-wrap; word-break: keep-all; }
+.subline { font-size: clamp(17px, 2.4vw, 21px); color: var(--muted); margin-top: 12px; }
+.prompt { font-size: 24px; font-weight: 700; line-height: 1.2; letter-spacing: -0.02em; white-space: pre-wrap; word-break: keep-all; }
+
+/* 버튼: 알약 모양 */
+.btn { border: none; background: rgba(0, 0, 0, .05); color: var(--ink); border-radius: 980px; padding: 9px 18px; font-size: 15px;
+  transition: background .2s var(--ease), transform .2s var(--ease); }
+.btn:hover { background: rgba(0, 0, 0, .09); }
+.btn:active { transform: scale(.97); }
+.btn.primary { background: var(--accent); color: #fff; }
+.btn.primary:hover { background: #0077ed; }
+.btn.primary:disabled { opacity: .4; cursor: default; }
+.btn.danger { color: var(--warn); }
+.btn.ghost { background: transparent; padding: 6px 10px; }
+.btn.ghost:hover { background: rgba(0, 0, 0, .05); }
+
+.field { width: 100%; border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; background: #fff; font-size: 17px;
+  transition: border-color .2s, box-shadow .2s; }
+.field:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 4px rgba(0, 113, 227, .2); }
+.panel { background: var(--card); border-radius: var(--radius); padding: 24px; box-shadow: var(--shadow); }
+.tag { display: inline-block; font-size: 12px; padding: 3px 10px; border-radius: 980px; background: var(--accent-soft); color: var(--accent-ink); font-weight: 600; }
+.tag.off { background: #fde8e8; color: var(--warn); }
+.empty { text-align: center; color: var(--muted); padding: 48px 8px; }
+#toast { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%) translateY(8px); background: rgba(29, 29, 31, .92); color: #fff;
+  padding: 12px 20px; border-radius: 980px; font-size: 15px; opacity: 0; transition: opacity .25s, transform .25s var(--ease);
+  pointer-events: none; z-index: 99; max-width: 90vw; }
+#toast.show { opacity: 1; transform: translateX(-50%); }
+
+/* 스크롤 연출: 화면에 들어오면 아래에서 살짝 떠오름 */
+.rv { opacity: 0; transform: translateY(24px); transition: opacity .7s var(--ease), transform .7s var(--ease), box-shadow .3s var(--ease); }
+.rv.in { opacity: 1; transform: none; }
+@media (prefers-reduced-motion: reduce) { .rv { opacity: 1; transform: none; transition: none; } }
+
+/* 담벼락 */
+.wall { columns: 280px; column-gap: 16px; }
+.wall-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; align-items: start; }
+.wall-col h3 { margin: 0 0 12px; font-size: 21px; font-weight: 700; letter-spacing: -0.02em; display: flex; align-items: baseline; gap: 8px; }
+.wall-col h3 .small { color: var(--muted); font-weight: 500; }
+.card { break-inside: avoid; background: var(--card); border-radius: 18px; padding: 18px 20px; margin: 0 0 16px; box-shadow: var(--shadow); }
+.card:hover { box-shadow: var(--shadow-hover); }
+.card .text { white-space: pre-wrap; word-break: break-word; line-height: 1.5; }
+.card .foot { display: flex; align-items: center; gap: 6px; margin-top: 12px; font-size: 14px; color: var(--muted); }
+.card.mine { box-shadow: 0 0 0 2px var(--accent-soft), var(--shadow); }
+.like { border: none; background: rgba(0, 0, 0, .04); padding: 4px 12px; border-radius: 980px; color: var(--muted); font-size: 14px;
+  transition: background .2s, color .2s, transform .15s; }
+.like:hover:not(:disabled) { background: rgba(255, 55, 95, .1); color: var(--heart); }
+.like:active:not(:disabled) { transform: scale(.92); }
+.like.on { color: var(--heart); background: rgba(255, 55, 95, .1); font-weight: 600; }
+.like:disabled { cursor: default; }
+.who { font-size: 13px; color: var(--accent-ink); font-weight: 600; }
+
+/* 워드클라우드 */
+.cloud { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px 22px; padding: 40px 8px; min-height: 240px; }
+.cloud span { display: inline-block; line-height: 1.05; font-weight: 700; letter-spacing: -0.03em; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { background: var(--accent-soft); color: var(--accent-ink); padding: 5px 12px; border-radius: 980px; font-size: 14px; font-weight: 500; }
+
+/* 투표 */
+.poll { display: grid; gap: 12px; }
+.opt { position: relative; border: none; background: var(--card); border-radius: 18px; padding: 18px 20px; text-align: left; overflow: hidden; width: 100%;
+  box-shadow: var(--shadow); }
+button.opt:hover { box-shadow: var(--shadow-hover); }
+.opt .bar { position: absolute; inset: 0 auto 0 0; background: linear-gradient(90deg, #d6e7fc, var(--accent-soft)); transition: width 1s var(--ease); z-index: 0; }
+.opt .lbl { position: relative; z-index: 1; display: flex; justify-content: space-between; gap: 12px; font-weight: 500; }
+.opt .lbl b { font-weight: 700; letter-spacing: -0.02em; }
+.opt.mine { box-shadow: 0 0 0 2px var(--accent), var(--shadow); }
+.opt .names { position: relative; z-index: 1; font-size: 13px; color: var(--muted); margin-top: 6px; }
+
+/* 질문 받기 */
+.qna { display: grid; gap: 12px; }
+.q { display: flex; gap: 14px; align-items: flex-start; background: var(--card); border-radius: 18px; padding: 16px 18px; box-shadow: var(--shadow); }
+.q .vote { min-width: 54px; border: none; background: rgba(0, 0, 0, .04); border-radius: 14px; padding: 8px 4px; text-align: center; color: var(--muted);
+  font-weight: 600; line-height: 1.2; transition: background .2s, color .2s; }
+.q .vote:hover:not(:disabled) { background: var(--accent-soft); color: var(--accent); }
+.q .vote.on { background: var(--accent); color: #fff; }
+.q .vote:disabled { cursor: default; }
+.q.done.in, .q.done { opacity: .45; }
+.q .body { flex: 1; }
+
+/* 입력 화면 (학생 정보, 교사 비밀번호) */
+.gate { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px; }
+.gate.overlay { position: fixed; inset: 0; background: var(--bg); z-index: 50; min-height: 0; }
+.gate form { width: 100%; }
+.gate .panel { max-width: 400px; margin: 0 auto; text-align: center; padding: 36px 28px; animation: rise .6s var(--ease); }
+.gate h1 { font-size: 32px; font-weight: 700; letter-spacing: -0.03em; margin: 0 0 8px; }
+.gate .btn.primary { padding: 13px 18px; font-size: 17px; }
+@keyframes rise { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: none; } }
+.acct { font-size: 14px; color: var(--muted); }
+.acct button { border: none; background: none; color: var(--accent-ink); padding: 0 4px; font-size: 14px; }
+.acct button:hover { text-decoration: underline; }
+
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.seg{display:inline-flex;background:rgba(0,0,0,.06);border-radius:980px;padding:3px;gap:2px}
+.seg button{border:none;background:transparent;border-radius:980px;padding:7px 14px;font-size:14px;color:var(--ink);min-height:36px}
+.seg button[aria-pressed=true]{background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.12);font-weight:600}
+.demo-note{font-size:13px;color:var(--muted);text-align:center;padding:10px 16px 0}
+@media(max-width:600px){.topbar .inner{flex-wrap:wrap;justify-content:center}.brand{width:100%;text-align:center}#sim{width:100%}}
+</style>
+<header class="topbar"><div class="inner">
+  <span class="brand">수업 참여 보드 <span class="muted" style="font-weight:400">체험판</span></span>
+  <span class="grow"></span>
+  <div class="seg" role="group" aria-label="화면 고르기">
+    <button data-v="student" aria-pressed="true">학생 화면</button>
+    <button data-v="teacher" aria-pressed="false">교사 화면</button>
+    <button data-v="board" aria-pressed="false">발표 화면</button>
+  </div>
+  <button class="btn primary" id="sim">가상 학생 참여 시작</button>
+</div></header>
+<p class="demo-note">체험용이에요. 이 페이지 안에서만 동작하고 아무것도 저장되지 않아요. 학생 이름은 예시예요.</p>
+
+<style>
+.phone{max-width:430px;margin:24px auto 0;background:var(--bg);border-radius:44px;box-shadow:0 0 0 10px #1d1d1f,0 30px 60px rgba(0,0,0,.18);overflow:hidden}
+.phone .pbar{display:flex;align-items:center;gap:8px;padding:14px 20px 10px;font-size:13px;color:var(--muted);border-bottom:1px solid rgba(0,0,0,.06);background:rgba(245,245,247,.9)}
+.phone .pin{padding:0 18px 36px;max-height:760px;overflow-y:auto}
+.phone .hero{padding:32px 0 22px}
+.phone .headline{font-size:30px}
+.compose{margin:0 auto 32px}.compose textarea{min-height:100px;resize:vertical}
+.count{font-size:13px;color:var(--muted)}.note{text-align:center;font-size:13px;color:var(--muted);margin-top:10px}
+@media(max-width:480px){.phone{border-radius:0;box-shadow:none;margin-top:12px}}
+</style>
+<section class="view" id="v-student">
+  <div class="phone">
+    <div class="pbar"><b style="color:var(--ink)">수업 참여 보드</b><span class="grow"></span><span>1반 15번 체험학생</span></div>
+    <div class="pin">
+      <section class="hero"><div id="sTag" class="eyebrow">대기 중</div><h1 id="sPrompt" class="headline"></h1><div id="sTitle" class="subline"></div></section>
+      <div id="sCompose" class="compose"></div>
+      <div id="sResults"></div>
+    </div>
+  </div>
+</section>
+
+<style>
+.tlayout{display:grid;grid-template-columns:340px minmax(0,1fr);gap:16px;align-items:start;margin-top:24px}
+@media(max-width:860px){.tlayout{grid-template-columns:minmax(0,1fr)}}
+.tlayout h2{font-size:21px;letter-spacing:-.02em;margin:0 0 12px}
+label.lab{display:block;font-size:13px;color:var(--muted);margin:12px 0 4px}
+.modes{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.modes label{border:1px solid var(--line);border-radius:14px;padding:12px;cursor:pointer;font-size:15px;font-weight:600;background:#fff}
+.modes input{position:absolute;opacity:0;pointer-events:none}
+.modes label:has(input:checked){border-color:var(--accent);background:var(--accent-soft);color:var(--accent)}
+.modes label:has(input:focus-visible){box-shadow:0 0 0 4px rgba(0,113,227,.2)}
+.modes small{display:block;font-weight:400;color:var(--muted);font-size:12px;margin-top:2px}
+.switch{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid #ededf0}
+.switch:last-child{border-bottom:none}.switch input{width:18px;height:18px;accent-color:var(--accent)}
+.stat{font-size:40px;font-weight:700;letter-spacing:-.03em;line-height:1}
+.extra{display:none}
+</style>
+<section class="view wrap" id="v-teacher" hidden>
+  <div class="tlayout">
+    <div class="panel">
+      <h2>새 활동 시작</h2>
+      <div class="modes">
+        <label><input type="radio" name="mode" value="wall" checked>담벼락<small>카드 붙이기</small></label>
+        <label><input type="radio" name="mode" value="wordcloud">워드클라우드<small>많이 나온 말이 크게</small></label>
+        <label><input type="radio" name="mode" value="poll">투표<small>객관식, 막대그래프</small></label>
+        <label><input type="radio" name="mode" value="qna">질문 받기<small>공감 많은 순</small></label>
+      </div>
+      <label class="lab" for="fTitle">수업명 (기록용)</label>
+      <input id="fTitle" class="field" maxlength="40" value="3반 4교시">
+      <label class="lab" for="fPrompt">질문</label>
+      <textarea id="fPrompt" class="field" rows="3" maxlength="300"></textarea>
+      <div class="extra" data-for="wall"><label class="lab" for="fColumns">칸 나누기 (쉼표로 구분)</label><input id="fColumns" class="field"></div>
+      <div class="extra" data-for="poll"><label class="lab" for="fOptions">보기 (한 줄에 하나)</label><textarea id="fOptions" class="field" rows="4"></textarea></div>
+      <div class="extra" data-for="wordcloud"><label class="lab" for="fWordLimit">한 사람이 낼 수 있는 응답 수</label>
+        <select id="fWordLimit" class="field"><option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option></select></div>
+      <button id="fStart" class="btn primary" style="width:100%;margin-top:16px;padding:12px">시작하기</button>
+      <p class="small muted" style="margin-bottom:0">모드를 고르면 예시 질문이 채워져요.</p>
+    </div>
+    <div>
+      <div class="panel" id="tCurrent" style="margin-bottom:16px"></div>
+      <div class="panel"><div id="tResults"></div></div>
+    </div>
+  </div>
+</section>
+
+<style>
+#v-board{background:var(--bg)}
+.bstage{min-height:80vh;padding:clamp(24px,4vw,48px) clamp(16px,5vw,56px);display:flex;flex-direction:column;gap:24px}
+.bhead{display:flex;gap:24px;align-items:flex-start}
+.bhead .headline{text-align:left;max-width:none;font-size:clamp(30px,4.6vw,60px)}
+.side{text-align:center}.side .stat{font-size:44px}
+.idle{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center}
+#v-board .wall{columns:300px}
+#v-board .wall-cols{grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr))}
+@media(max-width:600px){.bhead{flex-direction:column}}
+</style>
+<section class="view" id="v-board" hidden>
+  <div class="bstage" id="bStage"></div>
+</section>
+
+<script>
+{
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  let toastTimer;
+  function toast(msg) {
+    let t = document.getElementById('toast');
+    if (!t) { t = document.createElement('div'); t.id = 'toast'; document.body.appendChild(t); }
+    t.textContent = (msg && msg.message) ? msg.message.replace(/^Error:\s*/, '') : String(msg);
+    t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { t.classList.remove('show'); }, 2600);
+  }
+
+
+  /**
+   * 실시간 갱신: 활동 표가 바뀌었다는 신호가 오면 화면 데이터를 다시 불러옴.
+   * 신호가 끊겨도 15초마다 한 번씩 확인함.
+   */
+  function Live(fetcher, render) {
+    let last = '', timer = null, busy = false, again = false;
+    function apply(d) {
+      if (!d) return;
+      const s = JSON.stringify(d);
+      if (s === last) return;
+      last = s;
+      render(d);
+    }
+    async function load() {
+      if (busy) { again = true; return; }
+      busy = true;
+      try { apply(await fetcher()); } catch (e) { console.warn(e); }
+      finally { busy = false; if (again) { again = false; load(); } }
+    }
+    function soon() {
+      clearTimeout(timer);
+      timer = setTimeout(load, 150 + Math.random() * 450);
+    }
+    sb.channel('board-signal')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'board_activities' }, soon)
+      .subscribe();
+    setInterval(function () { if (!document.hidden) load(); }, 15000);
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) load(); });
+    load();
+    return { apply: apply, refresh: function () { last = ''; load(); } };
+  }
+
+  /* 스크롤 연출: 처음 보는 카드만 아래에서 떠오르게, 이미 본 카드는 그대로 */
+  const SEEN = new Set();
+  let revealer = null;
+  function reveal(root) {
+    const els = root.querySelectorAll('.rv');
+    if (!('IntersectionObserver' in window)) { els.forEach(function (e) { e.classList.add('in'); }); return; }
+    revealer = revealer || new IntersectionObserver(function (entries) {
+      entries.forEach(function (e) {
+        if (!e.isIntersecting) return;
+        e.target.classList.add('in');
+        SEEN.add(e.target.dataset.key);
+        revealer.unobserve(e.target);
+      });
+    }, { threshold: 0.1, rootMargin: '0px 0px -30px 0px' });
+    els.forEach(function (el) {
+      if (SEEN.has(el.dataset.key)) el.classList.add('in'); else revealer.observe(el);
+    });
+  }
+
+  const MODE_NAME = { wall: '담벼락', wordcloud: '워드클라우드', poll: '투표', qna: '질문 받기' };
+  const PALETTE = ['#0071e3', '#1d1d1f', '#bf4800', '#6e6e73', '#8944ab', '#008009', '#d70015', '#0071a4'];
+
+  function timeAgo(ts) {
+    const s = Math.max(0, Math.round((Date.now() - ts) / 1000));
+    if (s < 60) return '방금';
+    if (s < 3600) return Math.floor(s / 60) + '분 전';
+    return Math.floor(s / 3600) + '시간 전';
+  }
+
+  /* ── 담벼락 ── ctx: {role, big, onLike, onDelete, onRemove} */
+  function renderWall(el, v, ctx) {
+    const items = (v.items || []).slice().sort(function (a, b) { return b.ts - a.ts; });
+    if (!items.length) { el.innerHTML = '<div class="empty">아직 올라온 글이 없어요.</div>'; return; }
+    const card = function (it) {
+      const canLike = ctx.role === 'student' && !it.mine;
+      let foot = '<button class="like' + (it.liked ? ' on' : '') + '" ' + (canLike ? 'data-like="' + it.id + '"' : 'disabled') + '>'
+        + (it.liked ? '♥' : '♡') + ' ' + it.likes + '</button><span class="grow"></span>';
+      if (it.name) foot += '<span class="who">' + esc(it.name) + '</span>';
+      if (ctx.role === 'student' && it.mine) foot += '<span class="small">내 글</span><button class="btn ghost small danger" data-del="' + it.id + '">지우기</button>';
+      if (ctx.role === 'teacher') foot += '<button class="btn ghost small danger" data-rm="' + it.id + '">삭제</button>';
+      return '<div class="card rv' + (it.mine ? ' mine' : '') + '" data-key="' + it.id + '"><div class="text"' + (ctx.big ? ' style="font-size:20px"' : '') + '>'
+        + esc(it.text) + '</div><div class="foot">' + foot + '</div></div>';
+    };
+    if (v.columns && v.columns.length) {
+      el.innerHTML = '<div class="wall-cols">' + v.columns.map(function (c) {
+        const list = items.filter(function (it) { return it.col === c; });
+        return '<div class="wall-col"><h3>' + esc(c) + ' <span class="small muted">' + list.length + '</span></h3>' + list.map(card).join('') + '</div>';
+      }).join('') + '</div>';
+    } else {
+      el.innerHTML = '<div class="wall">' + items.map(card).join('') + '</div>';
+    }
+    bindItemActions(el, ctx);
+    reveal(el);
+  }
+
+  /* ── 질문 받기 ── */
+  function renderQna(el, v, ctx) {
+    const items = (v.items || []).slice().sort(function (a, b) {
+      return (a.done - b.done) || (b.likes - a.likes) || (a.ts - b.ts);
+    });
+    if (!items.length) { el.innerHTML = '<div class="empty">아직 질문이 없어요.</div>'; return; }
+    el.innerHTML = '<div class="qna">' + items.map(function (it) {
+      const canLike = ctx.role === 'student' && !it.mine && !it.done;
+      let extra = '';
+      if (it.name) extra += '<span class="who">' + esc(it.name) + '</span> ';
+      if (it.done) extra += '<span class="tag">답변 완료</span> ';
+      if (ctx.role === 'student' && it.mine) extra += '<span class="small muted">내 질문</span> <button class="btn ghost small danger" data-del="' + it.id + '">지우기</button>';
+      if (ctx.role === 'teacher') extra += '<button class="btn small" data-done="' + it.id + '">' + (it.done ? '되돌리기' : '답변 완료') + '</button> '
+        + '<button class="btn ghost small danger" data-rm="' + it.id + '">삭제</button>';
+      return '<div class="q rv' + (it.done ? ' done' : '') + '" data-key="' + it.id + '"><button class="vote' + (it.liked ? ' on' : '') + '" '
+        + (canLike ? 'data-like="' + it.id + '"' : 'disabled') + '>▲<br>' + it.likes + '</button>'
+        + '<div class="body"><div class="text" style="white-space:pre-wrap;word-break:break-word;' + (ctx.big ? 'font-size:22px;' : '') + '">' + esc(it.text) + '</div>'
+        + '<div class="row small" style="margin-top:6px">' + extra + '</div></div></div>';
+    }).join('') + '</div>';
+    bindItemActions(el, ctx);
+    reveal(el);
+  }
+
+  function bindItemActions(el, ctx) {
+    el.querySelectorAll('[data-like]').forEach(function (b) { b.onclick = function () { ctx.onLike && ctx.onLike(b.dataset.like); }; });
+    el.querySelectorAll('[data-del]').forEach(function (b) { b.onclick = function () { if (confirm('이 글을 지울까요?')) ctx.onDelete(b.dataset.del); }; });
+    el.querySelectorAll('[data-rm]').forEach(function (b) { b.onclick = function () { if (confirm('이 글을 화면에서 지울까요?')) ctx.onRemove(b.dataset.rm); }; });
+    el.querySelectorAll('[data-done]').forEach(function (b) { b.onclick = function () { ctx.onDone(b.dataset.done); }; });
+  }
+
+  /* ── 워드클라우드 ── 큰 단어가 가운데 오도록 배치 */
+  function renderCloud(el, v, ctx) {
+    if (!v.words) {
+      el.innerHTML = '<div class="empty" style="font-size:' + (ctx.big ? 28 : 16) + 'px">응답 ' + (v.total || 0) + '개가 모였어요.<br><span class="small">선생님이 결과를 공개하면 보여요.</span></div>';
+      return;
+    }
+    const words = v.words.slice().sort(function (a, b) { return b.count - a.count || a.text.localeCompare(b.text); }).slice(0, 80);
+    if (!words.length) { el.innerHTML = '<div class="empty">아직 응답이 없어요.</div>'; return; }
+    const max = words[0].count, min = words[words.length - 1].count;
+    const lo = ctx.big ? 22 : 15, hi = ctx.big ? 110 : 56;
+    const arranged = [];
+    words.forEach(function (w, i) { if (i % 2) arranged.push(w); else arranged.unshift(w); });
+    el.innerHTML = '<div class="cloud">' + arranged.map(function (w) {
+      const r = max === min ? 1 : Math.sqrt((w.count - min) / (max - min));
+      const size = Math.round(lo + (hi - lo) * r);
+      const color = PALETTE[hash(w.text) % PALETTE.length];
+      const title = w.count + '명' + (w.names ? ': ' + w.names.join(', ') : '');
+      return '<span class="rv" data-key="w:' + esc(w.text) + '" style="font-size:' + size + 'px;color:' + color + '" title="' + esc(title) + '">' + esc(w.text) + '</span>';
+    }).join('') + '</div>';
+    reveal(el);
+  }
+
+  function hash(s) { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0; return h; }
+
+  /* ── 투표 ── */
+  function renderPoll(el, v, ctx) {
+    const total = v.counts ? v.counts.reduce(function (a, b) { return a + b; }, 0) : 0;
+    el.innerHTML = '<div class="poll">' + v.options.map(function (o, i) {
+      const n = v.counts ? v.counts[i] : null;
+      const pct = n != null && total ? Math.round(n * 100 / total) : 0;
+      const tagName = ctx.role === 'student' ? 'button' : 'div';
+      const names = v.names && v.names[i] && v.names[i].length ? '<div class="names">' + esc(v.names[i].join(', ')) + '</div>' : '';
+      return '<' + tagName + ' class="opt rv' + (v.myVote === i ? ' mine' : '') + '" data-key="' + v.sid + ':' + i + '" data-opt="' + i + '"' + (ctx.big ? ' style="font-size:24px;padding:20px 22px"' : '') + '>'
+        + (n != null ? '<div class="bar" style="width:' + pct + '%"></div>' : '')
+        + '<div class="lbl"><span>' + (i + 1) + '. ' + esc(o) + (v.myVote === i ? ' <span class="tag">내 선택</span>' : '') + '</span>'
+        + (n != null ? '<b>' + pct + '% <span class="small muted">(' + n + ')</span></b>' : '') + '</div>' + names + '</' + tagName + '>';
+    }).join('') + '</div>'
+      + (v.counts ? '' : '<p class="muted small" style="text-align:center">' + (v.total || 0) + '명 투표했어요. 결과는 선생님이 공개하면 보여요.</p>');
+    if (ctx.role === 'student') {
+      el.querySelectorAll('[data-opt]').forEach(function (b) { b.onclick = function () { ctx.onVote(Number(b.dataset.opt)); }; });
+    }
+    reveal(el);
+  }
+
+  function renderResults(el, v, ctx) {
+    ({ wall: renderWall, wordcloud: renderCloud, poll: renderPoll, qna: renderQna }[v.mode] || renderWall)(el, v, ctx);
+  }
+
+/* 체험판: 서버 대신 이 페이지 안에서 상태를 흉내 냄 (저장되지 않음) */
+const ME = 'me';
+const MY_LABEL = '1반 15번 체험학생';
+const S = { act: null, items: [], votes: new Map(), seq: 1 };
+let showNames = false, view = 'student', simTimer = null;
+
+const PEOPLE = ['3반 1번 김하늘', '3반 2번 박도윤', '3반 4번 이서연', '3반 7번 최민준', '3반 9번 정하은', '3반 11번 강지호',
+  '3반 13번 윤서아', '3반 16번 임도현', '3반 18번 한지우', '3반 21번 오시우', '3반 23번 서예린', '3반 25번 신유찬'];
+const SAMPLE = {
+  wall: { prompt: '오늘 지문의 주장에 대해 어떻게 생각하나요?', columns: '동의해요, 동의하지 않아요',
+    texts: [['멀리 사는 할머니와 매일 영상통화를 해요. 기술 덕분에 더 가까워졌어요.', 0], ['SNS 때문에 얼굴 보고 이야기하는 시간이 줄었어요.', 1],
+      ['예시가 한쪽에 치우쳐 있는 것 같아요.', 1], ['외국 친구와 쉽게 소통할 수 있게 된 건 분명한 장점이에요.', 0],
+      ['연결은 늘었지만 깊이는 줄었다고 생각해요.', 1], ['온라인 모둠 활동 덕분에 수행평가가 더 수월했어요.', 0]] },
+  wordcloud: { prompt: '"우정" 하면 떠오르는 단어는?', words: ['믿음', '추억', '믿음', '웃음', '배려', '믿음', '응원', '추억', '용기', '함께', '웃음', '믿음', '편지', '추억'] },
+  poll: { prompt: '빈칸에 들어갈 말로 가장 알맞은 것은?', options: 'however\ntherefore\nfor example\nin contrast', weights: [1, 5, 1, 2] },
+  qna: { prompt: '오늘 수업에서 궁금한 점을 남겨 주세요', texts: ['관계대명사 what이랑 that 차이가 헷갈려요.', '수행평가 범위가 어디까지인가요?',
+    '3번 문장 해석을 다시 듣고 싶어요.', '분사구문에서 being은 언제 생략하나요?', '빈칸 추론 문제 푸는 순서가 궁금해요.'] }
+};
+
+/* ── 서버 함수 흉내 ── */
+function getView(who, teacher) {
+  const a = S.act;
+  if (!a) return { none: true };
+  const showAll = teacher || a.reveal;
+  const v = { sid: a.sid, title: a.title, mode: a.mode, prompt: a.prompt, columns: a.columns, options: a.options,
+    wordLimit: a.wordLimit, open: a.open, reveal: a.reveal };
+  const names = teacher && showNames;
+  if (a.mode === 'poll') {
+    const counts = a.options.map(() => 0), nm = a.options.map(() => []);
+    S.votes.forEach(x => { counts[x.o]++; nm[x.o].push(x.label); });
+    v.total = v.participants = S.votes.size;
+    v.myVote = S.votes.has(who) ? S.votes.get(who).o : null;
+    if (showAll) v.counts = counts;
+    if (names) v.names = nm;
+  } else {
+    const ppl = new Set();
+    S.items.forEach(it => { ppl.add(it.author); it.likes.forEach(l => ppl.add(l)); });
+    v.participants = ppl.size;
+    v.total = S.items.length;
+    if (a.mode === 'wordcloud') {
+      v.mine = S.items.filter(it => it.author === who).map(it => it.text);
+      if (showAll) {
+        const agg = {};
+        S.items.forEach(it => { const k = it.text.replace(/\s/g, ''); (agg[k] = agg[k] || { text: it.text, count: 0, names: [] }); agg[k].count++; agg[k].names.push(it.label); });
+        v.words = Object.values(agg).map(w => names ? w : { text: w.text, count: w.count });
+      }
+    } else {
+      v.items = S.items.map(it => Object.assign({ id: it.id, text: it.text, col: it.col, likes: it.likes.size, liked: it.likes.has(who),
+        mine: it.author === who, done: it.done, ts: it.ts }, names ? { name: it.label } : {}));
+    }
+  }
+  return v;
+}
+
+function fail(msg) { throw new Error(msg); }
+function start(cfg) {
+  const mode = cfg.mode;
+  const split = (s, sep, n) => String(s || '').split(sep).map(x => x.trim()).filter(Boolean).slice(0, n);
+  if (!cfg.prompt.trim()) fail('질문을 입력해 주세요.');
+  const options = mode === 'poll' ? split(cfg.options, '\n', 8) : [];
+  if (mode === 'poll' && options.length < 2) fail('투표 보기를 두 개 이상 입력해 주세요.');
+  S.act = { sid: 'a' + (S.seq++), title: cfg.title.trim(), mode, prompt: cfg.prompt.trim(), columns: mode === 'wall' ? split(cfg.columns, ',', 6) : [],
+    options, wordLimit: mode === 'wordcloud' ? Number(cfg.wordLimit) : 0, open: true, reveal: mode === 'wall' || mode === 'qna' };
+  S.items = []; S.votes = new Map();
+}
+function submit(who, label, text, col) {
+  const a = S.act;
+  if (!a) fail('진행 중인 활동이 없어요.');
+  if (!a.open) fail('제출이 마감되었어요.');
+  text = text.trim().slice(0, a.mode === 'wordcloud' ? 20 : 200);
+  if (!text) fail('내용을 입력해 주세요.');
+  const mine = S.items.filter(it => it.author === who).length;
+  const lim = a.mode === 'wall' ? 5 : a.mode === 'qna' ? 3 : a.wordLimit;
+  if (mine >= lim) fail((a.mode === 'wall' ? '글은 ' : a.mode === 'qna' ? '질문은 ' : '응답은 ') + lim + '개까지예요.');
+  if (a.mode === 'wall' && a.columns.length && a.columns.indexOf(col) < 0) col = a.columns[0];
+  S.items.push({ id: 'i' + (S.seq++), text, col: a.mode === 'wall' ? (col || '') : '', author: who, label, likes: new Set(), done: false, ts: Date.now() });
+}
+function like(who, id) {
+  const it = S.items.find(x => x.id === id);
+  if (!it || !S.act.open) return;
+  if (it.likes.has(who)) it.likes.delete(who); else it.likes.add(who);
+}
+function vote(who, label, o) { if (S.act && S.act.open) S.votes.set(who, { o, label }); }
+
+/* ── 화면 그리기 ── */
+const $ = id => document.getElementById(id);
+function renderAll() {
+  renderStudent(); renderTeacher(); renderBoard();
+}
+function act(fn) { try { fn(); renderAll(); } catch (e) { toast(e); } }
+
+let draftKey = '';
+function renderStudent() {
+  const v = getView(ME, false);
+  $('sTag').textContent = v.none ? '대기 중' : MODE_NAME[v.mode] + (v.open ? '' : ' (마감)');
+  $('sTag').className = 'eyebrow' + (!v.none && !v.open ? ' off' : '');
+  $('sPrompt').textContent = v.none ? '선생님이 활동을 시작하면 여기에 나타나요.' : v.prompt;
+  $('sTitle').textContent = v.none ? '' : v.title;
+  const box = $('sCompose');
+  const key = v.none ? '' : v.sid + v.mode + v.open + (v.mine || (v.items || []).filter(i => i.mine)).length;
+  if (key !== draftKey) {
+    draftKey = key;
+    if (v.none) box.innerHTML = '';
+    else if (!v.open) box.innerHTML = '<p class="note" style="font-size:17px">제출이 마감되었어요.</p>';
+    else if (v.mode === 'poll') box.innerHTML = '<p class="note">보기를 누르면 투표돼요. 다른 보기를 누르면 바꿀 수 있어요.</p>';
+    else if (v.mode === 'wordcloud') {
+      const left = v.wordLimit - v.mine.length;
+      box.innerHTML = '<div class="row"><input id="sText" class="field grow" maxlength="20" placeholder="짧은 단어로 답해 주세요"' + (left <= 0 ? ' disabled' : '') + '>'
+        + '<button id="sSend" class="btn primary"' + (left <= 0 ? ' disabled' : '') + '>보내기</button></div>'
+        + '<div class="row" style="margin-top:8px"><span class="count">' + (left > 0 ? left + '개 더 낼 수 있어요' : '모두 냈어요') + '</span><div class="chips">'
+        + v.mine.map(w => '<span class="chip">' + esc(w) + '</span>').join('') + '</div></div>';
+    } else {
+      const cols = v.mode === 'wall' && v.columns.length ? '<select id="sCol" class="field" style="width:auto">' + v.columns.map(c => '<option>' + esc(c) + '</option>').join('') + '</select>' : '';
+      box.innerHTML = '<textarea id="sText" class="field" maxlength="200" placeholder="' + (v.mode === 'qna' ? '궁금한 점을 적어 주세요' : '생각을 적어 주세요') + '"></textarea>'
+        + '<div class="row" style="margin-top:8px">' + cols + '<span class="grow"></span><button id="sSend" class="btn primary">' + (v.mode === 'qna' ? '질문하기' : '올리기') + '</button></div>';
+    }
+    if (!v.none && v.open && v.mode !== 'poll') box.insertAdjacentHTML('beforeend', '<p class="note">화면에는 익명으로 보이고, 이름은 선생님 기록에만 남아요.</p>');
+    const send = $('sSend');
+    if (send) {
+      const go = () => act(() => { submit(ME, MY_LABEL, $('sText').value, $('sCol') ? $('sCol').value : ''); });
+      send.onclick = go;
+      $('sText').onkeydown = e => { if (e.key === 'Enter' && (v.mode === 'wordcloud' || e.ctrlKey || e.metaKey) && !e.isComposing) { e.preventDefault(); go(); } };
+    }
+  }
+  if (v.none) { $('sResults').innerHTML = ''; return; }
+  renderResults($('sResults'), v, { role: 'student',
+    onLike: id => act(() => like(ME, id)),
+    onDelete: id => act(() => { S.items = S.items.filter(x => x.id !== id); }),
+    onVote: i => act(() => vote(ME, MY_LABEL, i)) });
+}
+
+function renderTeacher() {
+  const v = getView(null, true);
+  const cur = $('tCurrent');
+  if (v.none) { cur.innerHTML = '<div class="empty">진행 중인 활동이 없어요. 왼쪽에서 시작해 주세요.</div>'; $('tResults').innerHTML = ''; return; }
+  const canReveal = v.mode === 'poll' || v.mode === 'wordcloud';
+  cur.innerHTML = '<div class="row" style="justify-content:space-between;align-items:flex-start">'
+    + '<div class="grow"><div class="eyebrow" style="font-size:15px">' + MODE_NAME[v.mode] + (v.title ? ' <span class="muted" style="font-weight:500">' + esc(v.title) + '</span>' : '') + '</div>'
+    + '<div class="prompt">' + esc(v.prompt) + '</div></div>'
+    + '<div style="text-align:right"><div class="stat">' + v.participants + '<span class="small muted"> 명</span></div><div class="small muted">' + (v.mode === 'poll' ? '투표 ' : '응답 ') + v.total + '개</div></div></div>'
+    + '<div style="margin-top:12px">' + sw('open', v.open, '제출 받기', '끄면 더 이상 쓸 수 없어요')
+    + (canReveal ? sw('reveal', v.reveal, '결과 공개', '학생 화면과 발표 화면에 보이기') : '')
+    + '<label class="switch"><input type="checkbox" id="tNames"' + (showNames ? ' checked' : '') + '><span><b>이름 보기</b> <span class="small muted">교사 화면에서만 보여요</span></span></label></div>'
+    + '<div class="row" style="margin-top:12px"><button class="btn" id="tClear">보드 비우기</button><button class="btn danger" id="tEnd">활동 끝내기</button></div>';
+  cur.querySelectorAll('[data-flag]').forEach(c => { c.onchange = () => act(() => { S.act[c.dataset.flag] = c.checked; }); });
+  $('tNames').onchange = function () { showNames = this.checked; renderAll(); };
+  $('tClear').onclick = () => act(() => { S.items = []; S.votes = new Map(); });
+  $('tEnd').onclick = () => act(() => { S.act = null; S.items = []; S.votes = new Map(); });
+  renderResults($('tResults'), v, { role: 'teacher',
+    onRemove: id => act(() => { S.items = S.items.filter(x => x.id !== id); }),
+    onDone: id => act(() => { const it = S.items.find(x => x.id === id); if (it) it.done = !it.done; }) });
+}
+function sw(flag, on, t, d) {
+  return '<label class="switch"><input type="checkbox" data-flag="' + flag + '"' + (on ? ' checked' : '') + '><span><b>' + t + '</b> <span class="small muted">' + d + '</span></span></label>';
+}
+
+let boardSid = null;
+function renderBoard() {
+  const v = getView(null, false);
+  const st = $('bStage');
+  if (v.none) { boardSid = null; st.innerHTML = '<div class="idle"><h1 class="headline">곧 활동이 시작돼요</h1><div class="muted">학생들은 QR이나 링크로 들어와요.</div></div>'; return; }
+  if (boardSid !== v.sid) {
+    boardSid = v.sid;
+    st.innerHTML = '<div class="bhead"><div class="grow"><div class="eyebrow" id="bTag"></div><h1 class="headline" id="bPrompt"></h1></div>'
+      + '<div class="side"><div class="stat" id="bCount"></div><div class="muted">참여 중</div></div></div><div id="bResults"></div>';
+  }
+  $('bTag').textContent = MODE_NAME[v.mode] + (v.open ? '' : ' (마감)');
+  $('bTag').className = 'eyebrow' + (v.open ? '' : ' off');
+  $('bPrompt').textContent = v.prompt;
+  $('bCount').textContent = v.participants + '명';
+  renderResults($('bResults'), v, { role: 'board', big: true });
+}
+
+/* ── 교사 입력 ── */
+function syncForm(fill) {
+  const m = document.querySelector('input[name=mode]:checked').value;
+  document.querySelectorAll('.extra').forEach(e => { e.style.display = e.dataset.for === m ? 'block' : 'none'; });
+  if (fill) {
+    $('fPrompt').value = SAMPLE[m].prompt;
+    if (m === 'wall') $('fColumns').value = SAMPLE.wall.columns;
+    if (m === 'poll') $('fOptions').value = SAMPLE.poll.options;
+  }
+}
+document.querySelectorAll('input[name=mode]').forEach(r => { r.onchange = () => syncForm(true); });
+$('fStart').onclick = () => act(() => {
+  start({ mode: document.querySelector('input[name=mode]:checked').value, title: $('fTitle').value, prompt: $('fPrompt').value,
+    columns: $('fColumns').value, options: $('fOptions').value, wordLimit: $('fWordLimit').value });
+  toast('활동을 시작했어요. 학생 화면과 발표 화면도 확인해 보세요.');
+});
+
+/* ── 가상 학생 ── */
+function simStep() {
+  const a = S.act;
+  if (!a || !a.open) return;
+  const i = Math.floor(Math.random() * PEOPLE.length), who = 'p' + i, label = PEOPLE[i];
+  try {
+    if (a.mode === 'poll') {
+      const w = SAMPLE.poll.weights, total = w.slice(0, a.options.length).reduce((x, y) => x + y, 0);
+      let r = Math.random() * total, o = 0;
+      while (o < a.options.length - 1 && r > (w[o] || 1)) { r -= (w[o] || 1); o++; }
+      vote(who, label, o);
+    } else if (a.mode === 'wordcloud') {
+      const pool = SAMPLE.wordcloud.words;
+      submit(who, label, pool[Math.floor(Math.random() * pool.length)]);
+    } else {
+      const others = S.items.filter(it => it.author !== who);
+      if (others.length && Math.random() < 0.45) like(who, others[Math.floor(Math.random() * others.length)].id);
+      else if (a.mode === 'wall') {
+        const used = new Set(S.items.map(x => x.text)), left = SAMPLE.wall.texts.filter(t => !used.has(t[0]));
+        if (!left.length) return;
+        const t = left[Math.floor(Math.random() * left.length)];
+        submit(who, label, t[0], a.columns[Math.min(t[1], a.columns.length - 1)] || '');
+      } else {
+        const used = new Set(S.items.map(x => x.text)), left = SAMPLE.qna.texts.filter(t => !used.has(t));
+        if (left.length) submit(who, label, left[0]);
+      }
+    }
+  } catch (e) { /* 가상 학생이 한도를 넘으면 넘어감 */ }
+  renderAll();
+}
+$('sim').onclick = function () {
+  if (simTimer) { clearInterval(simTimer); simTimer = null; this.textContent = '가상 학생 참여 시작'; this.classList.add('primary'); }
+  else { simStep(); simTimer = setInterval(simStep, 1600); this.textContent = '가상 학생 멈추기'; this.classList.remove('primary'); }
+};
+
+/* ── 화면 전환 ── */
+function show(name) {
+  view = name;
+  document.querySelectorAll('.seg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === name));
+  document.querySelectorAll('.view').forEach(el => { el.hidden = el.id !== 'v-' + name; });
+  try { localStorage.setItem('cb_demo_view', name); } catch (e) { }
+}
+document.querySelectorAll('.seg button').forEach(b => { b.onclick = () => show(b.dataset.v); });
+
+/* 처음에는 담벼락 활동과 글 몇 개로 시작 */
+syncForm(true);
+start({ mode: 'wall', title: '3반 4교시', prompt: SAMPLE.wall.prompt, columns: SAMPLE.wall.columns, options: '', wordLimit: 3 });
+SAMPLE.wall.texts.slice(0, 3).forEach((t, k) => submit('p' + k, PEOPLE[k], t[0], S.act.columns[t[1]]));
+S.items[0].likes.add('p5'); S.items[0].likes.add('p6'); S.items[1].likes.add('p7');
+let saved = 'student';
+try { saved = localStorage.getItem('cb_demo_view') || 'student'; } catch (e) { }
+show(['student', 'teacher', 'board'].indexOf(saved) >= 0 ? saved : 'student');
+renderAll();
+
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,25 @@
+const { chromium } = require('playwright');
+(async () => {
+  const b = await chromium.launch(); const errs = [];
+  const p = await b.newPage({ viewport: { width: 1200, height: 900 } });
+  p.on('pageerror', e => errs.push(e.message)); p.on('dialog', d => d.accept());
+  await p.goto('file://' + process.cwd() + '/demo/index.html');
+  await p.waitForTimeout(800);
+  await p.screenshot({ path: 'test/shots/demo-student.png' });
+  await p.fill('#sText', '체험으로 써 본 글이에요.'); await p.click('#sSend');
+  await p.click('#sim'); await p.waitForTimeout(5000);
+  await p.click('.seg button[data-v=teacher]');
+  await p.click('label:has(input[value=wordcloud])'); await p.click('#fStart'); await p.waitForTimeout(6000);
+  await p.check('[data-flag=reveal]');
+  await p.click('.seg button[data-v=board]'); await p.waitForTimeout(1500);
+  await p.screenshot({ path: 'test/shots/demo-board.png' });
+  await p.click('.seg button[data-v=teacher]');
+  await p.click('label:has(input[value=poll])'); await p.click('#fStart'); await p.waitForTimeout(5000);
+  await p.check('#tNames'); await p.waitForTimeout(500);
+  await p.screenshot({ path: 'test/shots/demo-teacher.png' });
+  const m = await b.newPage({ viewport: { width: 390, height: 800 } });
+  m.on('pageerror', e => errs.push('m:' + e.message));
+  await m.goto('file://' + process.cwd() + '/demo/index.html'); await m.waitForTimeout(800);
+  await m.screenshot({ path: 'test/shots/demo-mobile.png' });
+  console.log('errors', errs); await b.close();
+})();
