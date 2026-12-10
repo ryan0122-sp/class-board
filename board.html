@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>수업 참여 보드 (발표 화면)</title>
+  <link rel="stylesheet" href="/assets/app.css">
+  <style>
+    body { background: #f3f1ea; }
+    .stage { min-height: 100vh; padding: 28px 36px; display: flex; flex-direction: column; gap: 20px; }
+    .head { display: flex; gap: 24px; align-items: flex-start; }
+    .head .prompt { font-size: 38px; flex: 1; }
+    .side { text-align: center; }
+    .qr { background: #fff; border-radius: 12px; padding: 10px; border: 1px solid var(--line); display: inline-block; line-height: 0; }
+    .qr svg { width: 140px; height: 140px; }
+    .idle .qr svg { width: 300px; height: 300px; }
+    .side .stat { font-size: 34px; font-weight: 800; margin-top: 8px; }
+    .url { font-size: 13px; color: var(--muted); margin-top: 6px; word-break: break-all; }
+    .wall { columns: 300px; }
+    .wall-cols { grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
+    .wall-col h3 { font-size: 22px; }
+    .card .foot { font-size: 16px; }
+    .idle { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; }
+    #fs { position: fixed; right: 14px; bottom: 14px; opacity: .4; }
+    #fs:hover { opacity: 1; }
+  </style>
+</head>
+<body>
+  <div class="stage" id="stage"><div class="empty">불러오는 중...</div></div>
+  <button class="btn small" id="fs">전체 화면</button>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+<script src="/assets/common.js"></script>
+<script>
+  const STUDENT_URL = location.origin + '/';
+  let shownSid = null;
+
+  function qrSvg() {
+    try {
+      const q = qrcode(0, 'M');
+      q.addData(STUDENT_URL);
+      q.make();
+      return '<div class="qr">' + q.createSvgTag({ cellSize: 6, margin: 0, scalable: true }) + '</div>';
+    } catch (e) { return ''; }
+  }
+
+  document.getElementById('fs').onclick = function () {
+    if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen();
+  };
+
+  requireLogin().then(function (me) {
+    if (!me) return;
+    Live(function () { return rpc('board_get_view', { p_names: false }); }, render);
+  });
+
+  function render(v) {
+    const st = document.getElementById('stage');
+    if (v.none) {
+      shownSid = null;
+      st.innerHTML = '<div class="idle">' + qrSvg() + '<div class="prompt" style="font-size:32px">QR을 찍고 들어와 기다려 주세요</div>'
+        + '<div class="url">' + esc(STUDENT_URL) + '</div><div class="muted">곧 활동이 시작돼요.</div></div>';
+      return;
+    }
+    if (shownSid !== v.sid) {
+      shownSid = v.sid;
+      st.innerHTML = '<div class="head"><div class="grow"><span class="tag" id="mode"></span>'
+        + '<div class="prompt" id="prompt" style="margin-top:8px"></div></div>'
+        + '<div class="side">' + qrSvg() + '<div class="stat" id="count"></div><div class="muted">참여 중</div></div></div>'
+        + '<div id="results"></div>';
+    }
+    document.getElementById('mode').textContent = MODE_NAME[v.mode] + (v.open ? '' : ' (마감)');
+    document.getElementById('mode').className = 'tag' + (v.open ? '' : ' off');
+    document.getElementById('prompt').textContent = v.prompt;
+    document.getElementById('count').textContent = v.participants + '명';
+    // 발표 화면에서는 교사 계정으로 열어도 공개 전 결과는 가림
+    const shown = Object.assign({}, v);
+    delete shown.myVote;
+    if (!v.reveal) { delete shown.counts; delete shown.words; }
+    renderResults(document.getElementById('results'), shown, { role: 'board', big: true });
+  }
+</script>
+</body>
+</html>

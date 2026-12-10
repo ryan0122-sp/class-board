@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>수업 참여 보드</title>
+  <link rel="stylesheet" href="/assets/app.css">
+  <style>
+    .top { display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px; }
+    .me { font-size: 13px; color: var(--muted); }
+    .compose { margin: 12px 0 20px; }
+    .compose textarea { min-height: 84px; resize: vertical; }
+    .count { font-size: 12px; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="top">
+      <div><span id="modeTag" class="tag">대기 중</span> <b id="title"></b></div>
+      <div class="me"><span id="me"></span> <span class="acct" data-account></span></div>
+      <div class="small muted">화면에는 익명으로 보이고, 이름은 선생님 기록에만 남아요.</div>
+    </div>
+    <div class="panel"><div id="prompt" class="prompt">불러오는 중...</div></div>
+    <div id="compose" class="compose"></div>
+    <div id="results"></div>
+  </div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="/assets/common.js"></script>
+<script>
+  let view = null, busy = false, draftKey = '', live = null;
+
+  requireLogin().then(function (me) {
+    if (!me) return;
+    document.getElementById('me').textContent = me.label;
+    live = Live(function () { return rpc('board_get_view', { p_names: false }); }, render);
+  });
+
+  function render(v) {
+    if (v.none) {
+      view = null;
+      document.getElementById('modeTag').textContent = '대기 중';
+      document.getElementById('modeTag').className = 'tag';
+      document.getElementById('title').textContent = '';
+      document.getElementById('prompt').textContent = '선생님이 활동을 시작하면 여기에 나타나요.';
+      document.getElementById('compose').innerHTML = '';
+      document.getElementById('results').innerHTML = '';
+      return;
+    }
+    const changed = !view || view.sid !== v.sid || view.mode !== v.mode || view.open !== v.open
+      || JSON.stringify(view.columns) !== JSON.stringify(v.columns) || myCount(view) !== myCount(v);
+    view = v;
+    document.getElementById('modeTag').textContent = MODE_NAME[v.mode] + (v.open ? '' : ' (마감)');
+    document.getElementById('modeTag').className = 'tag' + (v.open ? '' : ' off');
+    document.getElementById('title').textContent = v.title || '';
+    document.getElementById('prompt').textContent = v.prompt;
+    if (changed) renderCompose(v);
+    renderResults(document.getElementById('results'), v, { role: 'student', onLike: like, onDelete: del, onVote: vote });
+  }
+
+  function myCount(v) {
+    if (!v) return -1;
+    if (v.mode === 'wordcloud') return (v.mine || []).length;
+    return (v.items || []).filter(function (it) { return it.mine; }).length;
+  }
+
+  /* 입력 칸은 활동이 바뀔 때만 다시 그려서 쓰던 글이 날아가지 않게 */
+  function renderCompose(v) {
+    const box = document.getElementById('compose');
+    const key = v.sid + v.mode;
+    const keep = draftKey === key && document.getElementById('text') ? document.getElementById('text').value : '';
+    draftKey = key;
+    if (!v.open) { box.innerHTML = '<p class="muted">제출이 마감되었어요.</p>'; return; }
+    if (v.mode === 'poll') { box.innerHTML = '<p class="muted small">보기를 누르면 투표돼요. 다른 보기를 누르면 바꿀 수 있어요.</p>'; return; }
+
+    if (v.mode === 'wordcloud') {
+      const mine = v.mine || [];
+      const left = v.wordLimit - mine.length;
+      box.innerHTML = '<div class="row"><input id="text" class="field grow" maxlength="20" placeholder="짧은 단어나 표현으로 답해 주세요" '
+        + (left <= 0 ? 'disabled' : '') + '><button id="send" class="btn primary" ' + (left <= 0 ? 'disabled' : '') + '>보내기</button></div>'
+        + '<div class="row" style="margin-top:8px"><span class="count">' + (left > 0 ? left + '개 더 낼 수 있어요' : '모두 냈어요') + '</span>'
+        + '<div class="chips">' + mine.map(function (w) { return '<span class="chip">' + esc(w) + '</span>'; }).join('') + '</div></div>';
+    } else {
+      const max = v.mode === 'wall' ? 5 : 3;
+      const used = myCount(v);
+      const full = used >= max;
+      const cols = v.mode === 'wall' && v.columns.length
+        ? '<select id="col" class="field" style="width:auto">' + v.columns.map(function (c) { return '<option>' + esc(c) + '</option>'; }).join('') + '</select>'
+        : '';
+      box.innerHTML = '<textarea id="text" class="field" maxlength="200" placeholder="' + (v.mode === 'qna' ? '궁금한 점을 적어 주세요' : '생각을 적어 주세요') + '" '
+        + (full ? 'disabled' : '') + '></textarea>'
+        + '<div class="row" style="margin-top:8px">' + cols + '<span class="count grow" id="cnt">' + (full ? '더 쓸 수 없어요 (' + max + '개까지)' : '0/200') + '</span>'
+        + '<button id="send" class="btn primary" ' + (full ? 'disabled' : '') + '>' + (v.mode === 'qna' ? '질문하기' : '올리기') + '</button></div>';
+      const ta = document.getElementById('text');
+      ta.addEventListener('input', function () { if (!full) document.getElementById('cnt').textContent = ta.value.length + '/200'; });
+    }
+    const input = document.getElementById('text');
+    if (keep && !input.disabled) input.value = keep;
+    document.getElementById('send').onclick = submit;
+    input.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' && (v.mode === 'wordcloud' || e.ctrlKey || e.metaKey) && !e.isComposing) { e.preventDefault(); submit(); }
+    });
+  }
+
+  async function run(fn) {
+    if (busy) return;
+    busy = true;
+    try { live.apply(await fn()); } catch (e) { toast(e); } finally { busy = false; }
+  }
+
+  function submit() {
+    const input = document.getElementById('text');
+    const text = input.value.trim();
+    if (!text) return;
+    const col = document.getElementById('col') ? document.getElementById('col').value : '';
+    const btn = document.getElementById('send');
+    btn.disabled = true;
+    run(async function () {
+      try {
+        const r = await rpc('board_submit', { p_sid: view.sid, p_text: text, p_col: col });
+        input.value = '';
+        draftKey = '';
+        return r;
+      } finally { btn.disabled = false; }
+    });
+  }
+  function like(id) { run(function () { return rpc('board_like', { p_sid: view.sid, p_item: id }); }); }
+  function del(id) { run(function () { return rpc('board_delete_mine', { p_sid: view.sid, p_item: id }); }); }
+  function vote(i) { run(function () { return rpc('board_vote', { p_sid: view.sid, p_choice: i }); }); }
+</script>
+</body>
+</html>

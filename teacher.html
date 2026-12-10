@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>수업 참여 보드 (교사)</title>
+  <link rel="stylesheet" href="/assets/app.css">
+  <style>
+    .wrap { max-width: 1200px; }
+    .layout { display: grid; grid-template-columns: 360px 1fr; gap: 16px; align-items: start; }
+    @media (max-width: 860px) { .layout { grid-template-columns: 1fr; } }
+    h2 { font-size: 16px; margin: 0 0 12px; }
+    label.lab { display: block; font-size: 13px; color: var(--muted); margin: 12px 0 4px; }
+    .modes { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .modes label { border: 1px solid var(--line); border-radius: 10px; padding: 10px; cursor: pointer; font-size: 14px; }
+    .modes input { display: none; }
+    .modes label:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 700; }
+    .modes small { display: block; font-weight: 400; color: var(--muted); font-size: 12px; margin-top: 2px; }
+    .switch { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px dashed var(--line); }
+    .switch:last-child { border-bottom: none; }
+    .switch input { width: 18px; height: 18px; accent-color: var(--accent); }
+    .stat { font-size: 28px; font-weight: 800; }
+    .extra { display: none; }
+    a.btn { text-decoration: none; color: inherit; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="row" style="justify-content:space-between;margin-bottom:12px">
+      <div>
+        <h1 style="font-size:20px;margin:0">수업 참여 보드 <span class="small muted">교사용</span></h1>
+        <div class="acct" data-account></div>
+      </div>
+      <div class="row small">
+        <button class="btn" id="copyLink">학생 링크 복사</button>
+        <a class="btn" href="/board" target="_blank">발표 화면 열기</a>
+      </div>
+    </div>
+
+    <div class="layout">
+      <div>
+        <div class="panel">
+          <h2>새 활동 시작</h2>
+          <div class="modes">
+            <label><input type="radio" name="mode" value="wall" checked>담벼락<small>패들렛처럼 카드 붙이기</small></label>
+            <label><input type="radio" name="mode" value="wordcloud">워드클라우드<small>많이 나온 말이 크게</small></label>
+            <label><input type="radio" name="mode" value="poll">투표<small>객관식, 막대그래프</small></label>
+            <label><input type="radio" name="mode" value="qna">질문 받기<small>공감 많은 순 정렬</small></label>
+          </div>
+          <label class="lab">수업명 (기록용, 예: 3반 4교시)</label>
+          <input id="title" class="field" maxlength="40">
+          <label class="lab">질문</label>
+          <textarea id="prompt" class="field" rows="3" maxlength="300" placeholder="예: 오늘 지문에서 가장 인상 깊은 문장은?"></textarea>
+          <div class="extra" data-for="wall">
+            <label class="lab">칸 나누기 (선택, 쉼표로 구분)</label>
+            <input id="columns" class="field" placeholder="예: 찬성, 반대">
+          </div>
+          <div class="extra" data-for="poll">
+            <label class="lab">보기 (한 줄에 하나, 2~8개)</label>
+            <textarea id="options" class="field" rows="4" placeholder="보기 1&#10;보기 2"></textarea>
+          </div>
+          <div class="extra" data-for="wordcloud">
+            <label class="lab">한 사람이 낼 수 있는 응답 수</label>
+            <select id="wordLimit" class="field"><option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option></select>
+          </div>
+          <p class="small muted">새 활동을 시작하면 지금 화면의 글은 사라져요. 실명 기록은 그대로 남아요.</p>
+          <button id="start" class="btn primary" style="width:100%">시작하기</button>
+        </div>
+
+        <div class="panel" style="margin-top:16px">
+          <h2>기록 내려받기 (엑셀)</h2>
+          <div class="row">
+            <input type="date" id="from" class="field" style="width:auto">
+            <span class="muted">~</span>
+            <input type="date" id="to" class="field" style="width:auto">
+          </div>
+          <button id="export" class="btn" style="width:100%;margin-top:8px">엑셀 파일 받기</button>
+          <p class="small muted" style="margin-bottom:0">누가 언제 무엇을 썼는지, 공감, 투표까지 모두 들어 있어요.</p>
+        </div>
+      </div>
+
+      <div>
+        <div class="panel" id="current" style="margin-bottom:16px">
+          <div class="empty">불러오는 중...</div>
+        </div>
+        <div class="panel"><div id="results"></div></div>
+      </div>
+    </div>
+  </div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="/assets/common.js"></script>
+<script>
+  let view = null, showNames = false, live = null;
+  const STUDENT_URL = location.origin + '/';
+
+  requireLogin({ teacher: true }).then(function (me) {
+    if (!me) return;
+    live = Live(function () { return rpc('board_get_view', { p_names: showNames }); }, render);
+  });
+
+  document.getElementById('copyLink').onclick = function () {
+    navigator.clipboard.writeText(STUDENT_URL).then(function () { toast('학생 링크를 복사했어요.'); }, function () { prompt('학생 링크', STUDENT_URL); });
+  };
+
+  function syncExtras() {
+    const m = document.querySelector('input[name=mode]:checked').value;
+    document.querySelectorAll('.extra').forEach(function (e) { e.style.display = e.dataset.for === m ? 'block' : 'none'; });
+  }
+  document.querySelectorAll('input[name=mode]').forEach(function (r) { r.onchange = syncExtras; });
+  syncExtras();
+
+  async function act(fn) {
+    try {
+      const r = await fn();
+      // 교사 화면은 이름 보기 상태를 유지하려고 다시 불러옴
+      if (showNames) live.refresh(); else live.apply(r);
+      return r;
+    } catch (e) { toast(e); }
+  }
+
+  document.getElementById('start').onclick = function () {
+    if (view && !confirm('지금 활동을 끝내고 새 활동을 시작할까요?')) return;
+    const btn = this;
+    btn.disabled = true;
+    act(function () {
+      return rpc('board_start', {
+        p_mode: document.querySelector('input[name=mode]:checked').value,
+        p_title: document.getElementById('title').value,
+        p_prompt: document.getElementById('prompt').value,
+        p_columns: document.getElementById('columns').value,
+        p_options: document.getElementById('options').value,
+        p_word_limit: Number(document.getElementById('wordLimit').value)
+      });
+    }).then(function (r) {
+      btn.disabled = false;
+      if (r) { document.getElementById('prompt').value = ''; toast('활동을 시작했어요.'); }
+    });
+  };
+
+  function render(v) {
+    const cur = document.getElementById('current');
+    const res = document.getElementById('results');
+    if (v.none) {
+      view = null;
+      cur.innerHTML = '<div class="empty">진행 중인 활동이 없어요. 왼쪽에서 시작해 주세요.</div>';
+      res.innerHTML = '';
+      return;
+    }
+    view = v;
+    const canReveal = v.mode === 'poll' || v.mode === 'wordcloud';
+    cur.innerHTML =
+      '<div class="row" style="justify-content:space-between">'
+      + '<div><span class="tag">' + MODE_NAME[v.mode] + '</span> <b>' + esc(v.title || '') + '</b>'
+      + '<div class="prompt" style="font-size:18px;margin-top:6px">' + esc(v.prompt) + '</div></div>'
+      + '<div style="text-align:right"><div class="stat">' + v.participants + '<span class="small muted"> 명 참여</span></div>'
+      + '<div class="small muted">' + (v.mode === 'poll' ? '투표 ' : '응답 ') + (v.total || 0) + '개</div></div></div>'
+      + '<div style="margin-top:12px">'
+      + sw('open', v.open, '제출 받기', '끄면 학생들이 더 이상 쓸 수 없어요')
+      + (canReveal ? sw('reveal', v.reveal, '결과 공개', '학생 화면과 발표 화면에 결과 보이기') : '')
+      + '<label class="switch"><input type="checkbox" id="names" ' + (showNames ? 'checked' : '') + '><span><b>이름 보기</b> <span class="small muted">이 화면에서만 보여요. 화면 공유 중이면 끄세요</span></span></label>'
+      + '</div>'
+      + '<div class="row" style="margin-top:12px"><button class="btn" id="clear">보드 비우기</button><button class="btn danger" id="end">활동 끝내기</button></div>';
+
+    cur.querySelectorAll('[data-flag]').forEach(function (c) {
+      c.onchange = function () { act(function () { return rpc('board_set_flag', { p_name: c.dataset.flag, p_value: c.checked }); }); };
+    });
+    document.getElementById('names').onchange = function () { showNames = this.checked; live.refresh(); };
+    document.getElementById('clear').onclick = function () {
+      if (confirm('같은 질문으로 보드만 비울까요? (기록은 남아요)')) act(function () { return rpc('board_clear'); });
+    };
+    document.getElementById('end').onclick = function () {
+      if (confirm('활동을 끝낼까요? 화면의 글이 모두 사라져요. (기록은 남아요)')) act(function () { return rpc('board_end'); });
+    };
+
+    renderResults(res, v, {
+      role: 'teacher',
+      onRemove: function (id) { act(function () { return rpc('board_remove', { p_item: id }); }); },
+      onDone: function (id) { act(function () { return rpc('board_toggle_done', { p_item: id }); }); }
+    });
+  }
+
+  function sw(flag, on, title, desc) {
+    return '<label class="switch"><input type="checkbox" data-flag="' + flag + '" ' + (on ? 'checked' : '') + '>'
+      + '<span><b>' + title + '</b> <span class="small muted">' + desc + '</span></span></label>';
+  }
+
+  /* ── 기록 엑셀로 받기 ── */
+  const today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  document.getElementById('from').value = today;
+  document.getElementById('to').value = today;
+
+  document.getElementById('export').onclick = async function () {
+    const from = document.getElementById('from').value;
+    const to = document.getElementById('to').value;
+    if (!from || !to || from > to) { toast('날짜를 확인해 주세요.'); return; }
+    const btn = this;
+    btn.disabled = true;
+    try {
+      const start = new Date(from + 'T00:00:00').toISOString();
+      const end = new Date(new Date(to + 'T00:00:00').getTime() + 86400000).toISOString();
+      const rows = [];
+      for (let offset = 0; ; offset += 1000) {
+        const { data, error } = await sb.from('board_logs').select('*')
+          .gte('at', start).lt('at', end).order('id').range(offset, offset + 999);
+        if (error) throw new Error(error.message);
+        rows.push.apply(rows, data);
+        if (data.length < 1000) break;
+      }
+      if (!rows.length) { toast('그 기간에는 기록이 없어요.'); return; }
+      const sheet = [['시각', '수업명', '활동', '질문', '반', '번호', '이름', '이메일', '유형', '내용']].concat(rows.map(function (r) {
+        return [new Date(r.at).toLocaleString('ko-KR', { hour12: false }), r.title, r.mode, r.prompt,
+          r.cls ? Number(r.cls) : '', r.num ? Number(r.num) : '', r.name, r.email, r.kind, r.content];
+      }));
+      const ws = XLSX.utils.aoa_to_sheet(sheet);
+      ws['!cols'] = [18, 12, 10, 30, 5, 5, 10, 28, 8, 50].map(function (w) { return { wch: w }; });
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, '기록');
+      XLSX.writeFile(wb, '수업참여기록_' + from + (to !== from ? '_' + to : '') + '.xlsx');
+    } catch (e) { toast(e); } finally { btn.disabled = false; }
+  };
+</script>
+</body>
+</html>
